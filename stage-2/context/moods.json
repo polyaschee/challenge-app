@@ -1,0 +1,11 @@
+{
+  "joy":["Радость","Joy","#FFD84D"],
+  "excitement":["Воодушевление","Excitement","#FF914D"],
+  "tenderness":["Нежность","Tenderness","#FF92BB"],
+  "calm":["Спокойствие","Calm","#A8C98B"],
+  "dreamy":["Мечтательность","Dreaminess","#85C9F4"],
+  "sadness":["Грусть","Sadness","#738AE6"],
+  "tired":["Усталость","Tiredness","#B39ADD"],
+  "anger":["Злость","Anger","#F06464"],
+  "neutral":["Нейтральность","Neutral","#B8B8B8"]
+}

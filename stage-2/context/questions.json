@@ -1,0 +1,8 @@
+{
+  "joy": ["Что сегодня оказалось приятнее, чем ты ожидала?", "What was better than you expected today?"],
+  "feelings": ["В какой момент тебе сегодня было особенно хорошо или некомфортно?", "When did you feel especially comfortable or uncomfortable today?"],
+  "details": ["Что было за окном, когда ты проснулась?", "What was outside your window when you woke up?"],
+  "absurd": ["Если бы сегодняшний день продавался в нашем магазинчике, что было бы написано на упаковке?", "If we sold today in our shop, what would the label say?"],
+  "reflection": ["Что сегодня забрало больше сил, чем ты предполагала?", "What took more out of you than you expected today?"],
+  "personal": ["Ты упоминала «{topic}». Как с этим дела?", "You mentioned “{topic}”. How’s that going?"]
+}

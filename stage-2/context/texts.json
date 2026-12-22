@@ -1,0 +1,22 @@
+{
+  "brand":"KYO",
+  "sign":"今日",
+  "metrics":["JOY","ENERGY","MOOD"],
+  "languages":["ru","en"],
+  "welcome":["Здесь можно сохранить даже самый обыкновенный день. Кто сегодня за кассой?","Even the most ordinary day is worth keeping. Who’s at the till today?"],
+  "change":["Сменить кассира","Change cashier"],
+  "input":["Что сегодня произошло?","What happened today?"],
+  "help":["Не знаю, что рассказать","Help me get started"],
+  "add":["Добавить в корзину","Add to basket"],
+  "review":["Пробить день","Ring up my day"],
+  "print":["Печатать чек","Print receipt"],
+  "edit":["Перепробить день","Revise receipt"],
+  "draft":["Оставить в черновиках","Keep as draft"],
+  "finish":["Допечатать чек","Finish receipt"],
+  "feed":["Лента","Feed"],
+  "calendar":["Календарь","Calendar"],
+  "weekly":["Сводный чек","Weekly receipt"],
+  "share":["Поделиться","Share"],
+  "personalization":["Персонализация","Personalization"],
+  "signature":["Сохраните чек. Вдруг захотите вспомнить.","Keep the receipt. You might want to remember."]
+}
