@@ -1,4 +1,4 @@
-import {shop} from './shop.js'
+import {shop,speak,stamp} from './shop.js'
 const $=s=>document.querySelector(s),main=$('main'),dialog=$('dialog')
 const {texts,characters,questions,moods,cashiers}=await fetch('/context').then(r=>r.json())
 const db=JSON.parse(localStorage.getItem('kyo1')||'{"id":"neko","en":0,"days":{},"draft":{},"prefs":[],"person":false,"sound":true}')
@@ -40,22 +40,22 @@ function choose(){
  return `<div class="choosers">${Object.keys(characters).map(id=>b('choose:'+id,art(id)+name(id),'face '+(choice===id?'active':''),`aria-pressed="${choice===id}"`)).join('')}</div>
  <p class="sub">${desc[choice]}</p>${b('enter',(db.entered?t('Выбрать','Choose'):t('Войти в магазин','Enter shop'))+' '+ic('arrow'),'primary large')}`
 }
-function home(){
+function home(react=false){
  const d=draft(),items=d.items,old=db.days[key],id=db.entered?db.id:choice
  main.innerHTML=`<div class="meta"><span>● OPEN &nbsp; / &nbsp; 24H</span><span>${fmt(key)} &nbsp; ${ic('clock')} <span id="clock"></span></span></div>
- ${shop(id,old?moods[old.color][2]:'#111')}
+ ${shop(id,old?moods[old.color][2]:'#111',old?.color,react)}
  <section class="panel">${!db.entered?`<div class="center intro"><h1>${t('Кто сегодня за кассой?','Who’s at the till today?')}</h1><p class="muted">${t('Добро пожаловать в KYO. Здесь можно сохранить даже самый обычный день.','Welcome to KYO. Even ordinary days are worth keeping.')}</p>${choose()}</div>`:
- `<div class="center">${b('switch',name(id)+' ⇄','pill',`title="${T('change')}"`)}<h1 class="sp">${esc(question||t('Как прошёл твой день?','How was your day?'))}</h1></div>
+ `<div class="center">${b('switch',name(id)+' ⇄','pill',`title="${T('change')}"`)}<h1 class="sp">${esc(question||speak(id,old&&!d.edit?3:items.length?1:0,db.en))}</h1></div>
  ${old&&!d.edit?summary(old):`<div class="box"><textarea id="note" rows="3" maxlength="1600" placeholder="${T('input')}" aria-label="${T('input')}">${esc(d.text)}</textarea>
  <div class="bar">${b('help','? '+T('help'),'plain link')}<div class="row">${b('mic',ic('mic'),'plain','aria-label="Mic"')}${b('add','+ '+T('add'),'primary')}</div></div></div>
  <div class="bar"><span class="cap">${t('Корзина','Basket')} [${items.length}]</span>${d.edit?b('cancelEdit',t('Отменить правки','Discard changes'),'plain'):''}</div>
  ${items.map((s,i)=>`<div class="row item"><span>${esc(s)}</span>${b('edit:'+i,'✎','plain','aria-label="Edit"')}${b('del:'+i,'×','plain','aria-label="Delete"')}</div>`).join('')}
- <div class="actions">${b('review',T('review')+' '+ic('arrow'),'large wide '+(items.length||d.text.trim()?'primary':''))}</div>`}`}</section>`
+ <div class="actions">${b('review',T('review')+' '+ic('arrow'),'large wide '+(items.length||entryText(d.text)?'primary':''))}</div>`}`}</section>`
  tick()
- if($('#note'))$('#note').oninput=e=>{d.text=e.target.value;save();$('[data-a="review"]').classList.toggle('primary',!!(items.length||d.text.trim()))}
+ if($('#note'))$('#note').oninput=e=>{d.text=e.target.value;save();$('[data-a="review"]').classList.toggle('primary',!!(items.length||entryText(d.text)))}
 }
 function checkDraft(){
- const k=Object.keys(db.draft).sort().reverse().find(k=>k<today()&&!db.draft[k].asked&&(db.draft[k].items.length||db.draft[k].text.trim()))
+ const k=Object.keys(db.draft).sort().reverse().find(k=>k<today()&&!db.draft[k].asked&&(db.draft[k].items.length||entryText(db.draft[k].text)))
  if(!k||!db.entered)return
  db.draft[k].asked=true;save()
  popup(fmt(k),`<p>${t('Осталась незакрытая корзина. Закроем смену?','There’s an unfinished basket. Close this shift?')}</p><div class="actions">${b('draft:'+k,T('finish'),'primary')}${b('close',T('draft'))}</div>`)
@@ -67,7 +67,7 @@ function summary(r){return b('read:'+r.key,`<span><i class="dot" style="--m:${mo
 function archive(){
  const days=Object.keys(db.days).sort().reverse(),weeks=new Set()
  const rows=days.map(k=>{const w=monday(k),head=weeks.has(w)?'':b('week:'+w,T('weekly')+' · '+fmt(w)+' →','plain link');weeks.add(w);return head+summary(db.days[k])}).join('')
- const drafts=Object.keys(db.draft).filter(k=>db.draft[k].items.length||db.draft[k].text.trim())
+ const drafts=Object.keys(db.draft).filter(k=>db.draft[k].items.length||entryText(db.draft[k].text))
  let cells=Array.from({length:(date(month).getDay()+6)%7},()=>'<span></span>').join('')
  for(let k=month;k.slice(0,7)===month.slice(0,7);k=shift(k,1)){
  const n=Number(k.slice(-2)),r=db.days[k]
@@ -77,10 +77,26 @@ function archive(){
  ${cal?`<div class="bar sp">${b('prev','←')}${date(month).toLocaleString(t('ru','en'),{month:'long',year:'numeric'})}${b('next','→')}</div><div class="calendar">${t('Пн Вт Ср Чт Пт Сб Вс','Mo Tu We Th Fr Sa Su').split(' ').map(x=>'<b>'+x+'</b>').join('')}${cells}</div>`:rows||t('Здесь появится твой первый чек.','Your first receipt will appear here.')}
  ${drafts.length?`<h3 class="sp">${t('Черновики','Drafts')}</h3>${drafts.map(k=>b('draft:'+k,fmt(k)+' →','entry')).join('')}`:''}</div>`
 }
+async function fetchKyo(url,options,timeout){
+ const controller=new AbortController()
+ const timer=setTimeout(()=>controller.abort(),timeout)
+ try{
+ const response=await fetch(url,{...options,signal:controller.signal,cache:'no-store'})
+ if(!response.ok)throw Error(String(response.status))
+ return await response.json()
+ }catch(err){
+ if(err.name==='AbortError')throw Error(url==='/status'?'offline':'timeout')
+ if(err instanceof TypeError)throw Error('offline')
+ throw err
+ }finally{clearTimeout(timer)}
+}
 async function request(path,data){
- const r=await fetch('/'+path,{method:'POST',headers:{'X-Kyo':'1','X-Lang':t('ru','en')},body:path==='ai'?JSON.stringify(data):data})
- if(!r.ok)throw Error('offline')
- return r.json()
+ if(path==='ai'){
+ const status=await fetchKyo('/status',{},4500)
+ if(!status.ai)throw Error('model')
+ dialog.querySelector('p').textContent=t('Кассир считает…','Adding it up…')
+ }
+ return fetchKyo('/'+path,{method:'POST',headers:{'X-Kyo':'1','X-Lang':t('ru','en')},body:path==='ai'?JSON.stringify(data):data},path==='ai'?95000:125000)
 }
 function inform(action){
  if(db.consent)return false
@@ -101,26 +117,69 @@ function preview(){
  $('#tot').innerHTML=total(review)
  })
 }
+function beginReview(result){
+ review=result
+ const previous=db.days[key],d=draft()
+ // Track the original row, even when two events have identical text.
+ if(previous&&d.edit)review.items.forEach((item,i)=>{
+ const index=d.origins?d.origins[i]:i
+ if(index==null||previous.source[index]!==review.source[i])return
+ const saved=previous.items[index]
+ item.joy=saved.joy
+ item.energy=saved.energy
+ item.title=saved.title
+ })
+ initial=structuredClone(review.items)
+ page='review'
+}
 function makeManual(){
  const items=[...draft().items]
  return {source:items,id:db.id,key,items:items.map(title=>({title,joy:0,energy:0})),mood:moods.neutral[db.en],color:'neutral',comment:''}
 }
+const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,reduced()?0:ms))
+function paperSound(kind){
+ if(!db.sound||!window.AudioContext)return
+ try{
+ audio??=new AudioContext();audio.resume()
+ const seconds={feed:1.28,rip:.27,crush:.69}[kind]
+ const buffer=audio.createBuffer(1,Math.floor(audio.sampleRate*seconds),audio.sampleRate)
+ const data=buffer.getChannelData(0)
+ for(let i=0;i<data.length;i++){
+ const time=i/audio.sampleRate,phase=time/seconds
+ const noise=Math.random()*2-1
+ const pulse=kind==='feed'?Math.exp(-5*(phase*22%1)):kind==='rip'?1-phase:Math.sin(time*38)**4
+ data[i]=pulse*(noise*.14+(kind==='feed'?.06*Math.sin(time*1190):0))
+ }
+ const source=audio.createBufferSource(),filter=audio.createBiquadFilter()
+ source.buffer=buffer;filter.type='bandpass';filter.frequency.value=kind==='feed'?960:2900
+ source.connect(filter);filter.connect(audio.destination);source.start()
+ }catch{/* Sound is optional. */}
+}
 function receipt(r,printing=false){
  view=r
  main.innerHTML=`<div class="section">
+ ${printing?`<div class="printer" style="--ink:${moods[r.color][2]}"><div class="bar"><b>KYO　今日</b><span>●　▥ ▥ ▥</span></div><div class="slot"></div></div><div class="tearHint">${t('Потяни чек в сторону или нажми кнопку','Swipe sideways or use the button')}</div>`:''}
  <div class="slip ${printing?'printing':''}"><div class="center"><h1>KYO</h1>今 日<br>${r.week?T('weekly')+'<br>':''}${fmt(r.key)}${r.week?' — '+fmt(shift(r.key,6)):''}<br>${t('Кассир','Cashier')} · ${name(r.id)}</div>
  <div class="fine"></div><div class="bar cap"><span>${r.week?t('Дни','Days'):t('События','Events')} [${r.items.length}]</span><strong>JOY　 ENERGY</strong></div>
  ${r.items.map(x=>`<div class="bar item"><span>${esc(x.title)}</span><strong>${sign(x.joy)}　　 ${sign(x.energy)}</strong></div>`).join('')}
  <div class="sp center">${r.week?t('Среднее','Average')+'<br>':''}${total(r)}</div>
  <div class="center bold"><mark style="background:${moods[r.color][2]}"> MOOD / ${esc(r.mood)} </mark></div>
- <div class="fine"></div><p>${esc(r.comment)}</p>
- <div class="center">${art(r.id)}<small>${T('signature')}</small><div class="barcode"></div>KYO / 今日</div></div>
+ <div class="fine"></div><p>${esc([r.stats,r.comment].filter(Boolean).join('\n\n'))}</p>
+ <div class="center"><pre class="stamp" style="--ink:${moods[r.color][2]}">${esc(stamp(r.items,r.key).join('\n'))}</pre><p class="farewell">${speak(r.id,3,db.en)}</p><small>${T('signature')}</small><div class="barcode"></div>KYO / 今日</div></div>
  <div class="actions">${printing?b('tear',t('Оторвать чек','Tear off'),'primary large'):b('archive',T('feed'))+(!r.week?b('revise',T('edit')):'')+b('share',T('share'),'primary')}</div>
  ${r.week?'':printing?'':b('week:'+monday(r.key),T('weekly')+' →','wide plain link')}</div>`
  if(printing){
+ paperSound('feed')
  const el=$('.slip');let start
+ el.onpointermove=e=>{
+ if(start==null||reduced())return
+ const dx=Math.max(-90,Math.min(90,e.clientX-start))
+ el.style.transform='translateX('+dx/3+'px) rotate('+dx/18+'deg)'
+ }
+ el.onpointercancel=()=>{start=null;el.style.transform=''}
  el.onpointerdown=e=>{start=e.clientX;el.setPointerCapture(e.pointerId)}
- el.onpointerup=e=>{if(Math.abs(e.clientX-start)>45)act('tear')}
+ el.onpointerup=e=>{if(start!=null&&Math.abs(e.clientX-start)>45)act('tear');el.onpointercancel()}
  }
 }
 async function calculate(arg){
@@ -143,12 +202,12 @@ async function calculate(arg){
  for(const r of rows)for(const e of r.items)for(const w of new Set(e.title.toLowerCase().match(/[\p{L}]{4,}/gu)||[]))count[w]=(count[w]||0)+1
  const top=Object.entries(count).sort((a,b)=>b[1]-a[1])[0]
  view={week:true,key:arg,id:db.id,color:rows.at(-1).color,mood:a.mood,joy:avg('joy'),energy:avg('energy'),items:rows.map(r=>({title:r.key.slice(5)+' · '+r.mood,joy:r.joy,energy:r.energy})),
- comment:[...Object.keys(labels).filter(k=>a[k]).map(k=>labels[k]+' — '+a[k]),t('Пробито событий','Events rung up')+' × '+stat,top&&top[1]>1?'«'+top[0]+'» × '+top[1]:'',a.comment].filter(Boolean).join('\n\n')}
+ comment:a.comment,stats:[...Object.keys(labels).filter(k=>a[k]).map(k=>labels[k]+' — '+a[k]),t('Пробито событий','Events rung up')+' × '+stat,top&&top[1]>1?'«'+top[0]+'» × '+top[1]:''].filter(Boolean).join('\n\n')}
  page='receipt'
  }else{
  review={...makeManual(),...a}
  for(const x of review.items)for(const k of ['joy','energy'])x[k]=Math.max(-50,Math.min(50,x[k]))
- initial=structuredClone(review.items);page='review'
+ beginReview(review)
  }
 }
 function settings(){
@@ -175,20 +234,43 @@ async function mic(){
  rec.start();$('[data-a="mic"]').textContent='■ '+t('Стоп','Stop')
  setTimeout(()=>{if(rec===instance)rec.stop()},300000)
 }
-async function task(fn,label,manual=false){
+async function task(fn,label,manual=false,retry=''){
  busy=true;dialog.innerHTML='<p>'+label+'</p>';dialog.showModal()
  try{await fn();dialog.close();render();scrollTo(0,0)}
- catch{popup(t('Не удалось обработать запись','Could not process entry'),`<p>${t('Запись сохранена в корзине. Проверь локальный сервер KYO и попробуй снова.','Your basket is safe. Check the KYO server and retry.')}</p>${manual?b('manual',t('Выставить баллы вручную','Score manually')):''}`)}
+ catch(err){
+ const message={
+ offline:t('Нет связи с KYO. Проверь, что Mac включён и подключён к той же сети, что и телефон.','Cannot reach KYO. Check that the Mac is awake and connected to the same network as the phone.'),
+ model:t('Mac на связи, но модель ещё не готова.','Connected to the Mac. The model is not ready yet.'),
+ timeout:t('Ответ занимает слишком много времени.','The response took too long.'),
+ 403:t('Вход истёк. Обнови страницу и введи код заново.','Session expired. Reload and enter the code again.'),
+ 429:t('Касса занята. Попробуй через несколько секунд.','The register is busy. Try again in a few seconds.'),
+ 413:t('Запись слишком длинная. Попробуй сократить её.','The entry is too long. Try shortening it.')
+ }[err.message]||t('Не удалось обработать запись.','Could not process entry.')
+ dialog.close()
+ popup(t('Касса на паузе','Register on pause'),`<p>${message}</p>${manual?'<p>'+t('События остались в корзине.','Your basket is saved.')+'</p>':''}<div class="actions">${retry?b('retry:'+retry,t('Повторить','Retry'),'primary'):''}${manual?b('manual',t('Выставить баллы вручную','Score manually')):''}</div>`)
+ }
  finally{busy=false}
 }
 dialog.oncancel=e=>{if(busy)e.preventDefault()}
 
 function share(){
- popup(T('share'),`<select id="bg"><option value="">${t('Прозрачный фон','Transparent')}</option><option value="paper">KYO / 今日</option><option value="color">${t('Свой цвет','Custom')}</option></select>
+ popup(T('share'),`<section id="exportEditor"><select id="bg"><option value="">${t('Прозрачный фон','Transparent')}</option><option value="paper">KYO / 今日</option><option value="color">${t('Свой цвет','Custom')}</option></select>
  <input id="custom" type="color" value="${moods[view.color][2]}"><select id="sticker"><option></option><option>✧ ☆ ✧</option><option>(=^･ω･^=)</option><option>♡ ♡ ♡</option></select>
  <label>${t('Положение','Position')} <input id="pos" type="range"></label>
- <details><summary>${t('Что показать на чеке','Visible on receipt')}</summary>${[...view.items.map(x=>x.title),'MOOD',t('Комментарий и статистика','Comment and stats')].map((s,i)=>`<label><input class="visible" type="checkbox" checked>${esc(s)}</label>`).join('')}</details>
- <canvas></canvas>${b('download',t('Сохранить PNG','Save PNG'),'wide primary')}`)
+ <fieldset class="privacy"><legend>${t('Что показать на картинке','Include in image')}</legend>
+ ${view.items.map(x=>`<label><input class="visible" type="checkbox" checked> ${esc(x.title)}</label>`).join('')}
+ <label><input id="includeComment" type="checkbox" checked> ${t('Комментарий кассира','Cashier comment')}</label>
+ ${view.week?`<label><input id="includeStats" type="checkbox" checked> ${t('Итоги и статистика','Highlights and stats')}</label>`:''}
+ <label><input id="includeMood" type="checkbox" checked> MOOD</label>
+ </fieldset>
+ <p id="privacyHint" role="status" class="sub" hidden>${t('Проверь текст в превью. В нём могут упоминаться скрытые события.','Check the preview. The text may mention hidden events.')}</p>
+ <canvas></canvas><div class="actions">
+ ${b('photos',t('Сохранить в Фото','Save to Photos'),'primary')}
+ ${b('download',t('Скачать PNG','Download PNG'))}</div></section>
+ <section id="photoView" hidden>
+ <p>${t('Нажми и удерживай чек, затем выбери «Сохранить в Фото» или «Сохранить изображение».','Touch and hold the receipt, then choose Save to Photos or Save Image.')}</p>
+ <img id="photo" alt="${t('Чек KYO','KYO receipt')}">
+ ${b('editor',t('← К оформлению','← Back to editor'),'wide')}</section>`)
  const canvas=$('canvas'),c=canvas.getContext('2d')
  dialog.oninput=()=>{
  if(!$('canvas'))return
@@ -196,33 +278,111 @@ function share(){
  const lines=[],wrap=(s,width=28)=>{for(const p of s.split('\n'))lines.push(...(p.match(new RegExp('.{1,'+width+'}','gu'))||['']))}
  view.items.forEach((x,i)=>{if(show[i]){wrap(x.title);lines.push('    JOY '+sign(x.joy)+'    ENERGY '+sign(x.energy))}})
  lines.push('—'.repeat(28),'JOY '+sign(view.joy)+'    ENERGY '+sign(view.energy))
- if(show.at(-2))wrap('MOOD / '+view.mood)
- if(show.at(-1))wrap(view.comment)
- canvas.width=960;canvas.height=540+lines.length*40
+ const comment=$('#includeComment').checked,stats=$('#includeStats')?.checked
+ $('#privacyHint').hidden=!(show.includes(false)&&((comment&&view.comment)||stats))
+ if($('#includeMood').checked)wrap('MOOD / '+view.mood)
+ if(stats)wrap(view.stats)
+ if(comment)wrap(view.comment)
+ canvas.width=960;canvas.height=702+lines.length*40
  const h=canvas.height
  if($('#bg').value){c.fillStyle=$('#bg').value==='paper'?'#deded9':$('#custom').value;c.fillRect(0,0,960,h);c.fillStyle='#0002';c.font='24px monospace';for(let i=0;i<h;i+=70)c.fillText('KYO 今日   '.repeat(9),-20,i)}
  c.translate(25+$('#pos').value*1.5,50);c.fillStyle='white';c.shadowBlur=22;c.shadowColor='#0003';c.fillRect(0,0,760,h-100);c.shadowBlur=0
  c.fillStyle='#111';c.font='bold 54px monospace';c.textAlign='center';c.fillText('KYO 今日',380,80);c.font='30px monospace'
  c.fillText((view.week?T('weekly')+' · ':'')+fmt(view.key),380,140)
  c.textAlign='left';lines.forEach((s,i)=>c.fillText(s,48,214+i*40,660))
- c.textAlign='center';c.fillText($('#sticker').value,380,h-252);c.font='25px monospace';c.fillText(T('signature'),380,h-195,680);c.fillText('K Y O   /   今日',380,h-145)
+ c.textAlign='center'
+ const visibleItems=view.items.filter((_,i)=>show[i])
+ stamp(visibleItems,view.key).forEach((line,i)=>c.fillText(line,380,h-428+i*33))
+ c.fillText($('#sticker').value,380,h-252);c.font='25px monospace';c.fillText(T('signature'),380,h-195,680);c.fillText('K Y O   /   今日',380,h-145)
  }
  dialog.oninput()
 }
-async function act(action){
+function photoView(open){
+ const image=$('#photo')
+ if(open)image.src=$('canvas').toDataURL('image/png')
+ else image.removeAttribute('src')
+ $('#exportEditor').hidden=open
+ $('#photoView').hidden=!open
+ dialog.scrollTop=0
+}
+async function savePhoto(){
+ const canvas=$('canvas')
+ if(navigator.share&&navigator.canShare){
+ try{
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+ if(!dialog.open||$('canvas')!==canvas)return
+ if(blob){
+ const file=new File([blob],'KYO-'+view.key+'.png',{type:'image/png'})
+ if(navigator.canShare({files:[file]})){
+ await navigator.share({files:[file]})
+ return
+ }
+ }
+ }catch(err){if(err.name==='AbortError')return}
+ }
+ if(dialog.open&&$('canvas')===canvas)photoView(true)
+}
+// Ignore invisible-only input without breaking joined emoji in real entries.
+function entryText(raw){
+ return raw.replace(/[\s\p{Default_Ignorable_Code_Point}\p{Cc}]/gu,'') ? raw.trim() : ''
+}
+function needsContext(text){
+ const plain=text.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+ return !plain || /^(.)\1{2,}$/u.test(plain) ||
+ /^(?:asdf|qwer|zxcv|йцук|фыва|ячсм)[a-zа-я]{0,8}$/i.test(text.trim()) ||
+ /^[бвгджзйклмнпрстфхцчшщъьbcdfghjklmnpqrstvwxyz]{6,}$/iu.test(plain)
+}
+function clarify(text,action){
+ const line={
+ neko:t('Красноречиво. Записываем так или расскажешь, что случилось?', 'That says a lot. Keep it or tell me more?'),
+ oni:t('Одну строку я уже приготовил. Оставить так или добавим детали?', 'One line ready. Keep it or add details?'),
+ momo:t('Я рядом. Хочешь рассказать чуть больше или оставим как есть?', 'I’m here. Want to say more or keep it as it is?'),
+ miru:t('Бывает, целый день помещается в пару знаков. Оставим так?', 'Some days fit in a few characters. Keep it this way?'),
+ kuma:t('Спешить некуда. Добавим пару слов или так хорошо?', 'Take your time. Add a few words or keep it like this?')
+ }
+ const editing=action.startsWith('apply:')
+ const panel=`<section class="clarify"><strong>${name(db.id)}</strong><p>${line[db.id]}</p>
+ <div class="actions">${b('keep:'+action,t('Оставить как есть','Keep as is'),'primary')}${b('detail',t('Уточнить','Add details'))}</div></section>`
+ if(editing){
+ $('#change').readOnly=true
+ dialog.querySelector('[data-a^="apply:"]').hidden=true
+ dialog.insertAdjacentHTML('beforeend',panel)
+ }else popup(name(db.id),`<p class="quote" dir="auto">${esc(text)}</p>`+panel)
+ dialog.querySelector('[data-a="detail"]').focus()
+}
+async function act(action,confirmed=false){
+
  if(busy)return
  if(rec&&action!=='mic')return toast(t('Сначала останови запись','Stop recording first'))
  let [a,v]=action.split(':')
+ if(a==='retry'){dialog.close();return act(action.slice(6))}
+ if(a==='keep'){
+ if(!$('#change'))dialog.close()
+ return act(action.slice(5),true)
+ }
+ if(a==='detail'){
+ const field=$('#change')||$('#note')
+ if($('#change')){
+ dialog.querySelector('.clarify').remove()
+ field.readOnly=false
+ dialog.querySelector('[data-a^="apply:"]').hidden=false
+ }else dialog.close()
+ field.focus()
+ field.setSelectionRange(field.value.length,field.value.length)
+ return
+ }
  if(a==='allow'){db.consent=true;save();dialog.close();return act(action.slice(6))}
  if(a==='close')return dialog.close()
  if(a==='settings'&&page!=='printing')return settings()
  if(a==='switch'){choice=db.id;return popup(T('change'),'<div class="center">'+choose()+'</div>')}
  if(a==='choose'){choice=v;if(dialog.open)return popup(T('change'),'<div class="center">'+choose()+'</div>');return home()}
  if(a==='enter'){
- db.id=choice;db.entered=true;save();dialog.close();tone(860,2);page='home';render();main.querySelectorAll('.shop').forEach(el=>el.classList.add('enter'));checkDraft();return
+ if(db.id!==choice)db.q=-1;question='';db.id=choice;db.entered=true;save();dialog.close();tone(860,2);page='home';render();main.querySelectorAll('.shop').forEach(el=>el.classList.add('enter'));checkDraft();return
  }
  if(a==='mic'){if(inform(action))return;return await mic()}
  if(a==='share')return share()
+ if(a==='photos')return savePhoto()
+ if(a==='editor')return photoView(false)
  if(a==='download'){const l=document.createElement('a');l.href=$('canvas').toDataURL();l.download='KYO-'+view.key+'.png';l.click();return}
  if(page==='printing'&&a!=='tear')return toast(t('Сначала оторви чек','Tear off your receipt first'))
  if(a==='lang'){db.en=1-db.en;question='';save();return render()}
@@ -233,42 +393,75 @@ async function act(action){
  }
  if(a==='read'){page='receipt';view=db.days[v]}
  if(a==='draft'){dialog.close();key=v;page='home';question=''}
- if(a==='revise'){key=view.key;page='home';if(!db.draft[key]?.edit)db.draft[key]={edit:true,items:[...view.source],text:''};save()}
+ if(a==='revise'){key=view.key;page='home';if(!db.draft[key]?.edit)db.draft[key]={edit:true,items:[...view.source],origins:view.source.map((_,i)=>i),text:''};save()}
  if(a==='cancelEdit'){delete db.draft[key];save();key=today()}
  if(a==='back')page='home'
  if(a==='help'){
  const topic=db.person&&db.prefs.at(-1)?.event
- const pool=Object.values(questions).slice(0,topic?6:5);db.q=((db.q??-1)+1)%pool.length
- question=pool[db.q][db.en].replace('{topic}',()=>topic);save();home();return $('#note').focus()
+ const firstQuestion={
+ neko:t('Какую мелочь ты сегодня с удовольствием повторила бы завтра?', 'What little thing would you happily repeat tomorrow?'),
+ oni:t('Что сегодня принесло больше радости, чем было в плане?', 'What brought more joy than you budgeted for?'),
+ momo:t('От чего ты сегодня хоть чуть-чуть улыбнулась?', 'What gave you even a tiny smile today?'),
+ miru:t('Если бы радость продавалась поштучно, что бы ты положила в корзину сегодня?', 'If joy sold by the piece, what would go in your basket today?'),
+ kuma:t('В какой момент тебе сегодня хотелось остановить время?', 'Which moment today made you want to pause time?')
  }
- if(a==='del'){draft().items.splice(+v,1);save()}
+ const pool=Object.values(questions).slice(0,topic?6:5);db.q=((db.q??-1)+1)%pool.length
+ question=db.q===0?firstQuestion[db.id]:speak(db.id,2,db.en)+' '+pool[db.q][db.en].replace('{topic}',()=>topic);save();home(true);return $('#note').focus()
+ }
+ if(a==='del'){draft().items.splice(+v,1);draft().origins?.splice(+v,1);save()}
  if(a==='edit')return popup(t('Изменить событие','Edit event'),`<textarea id="change" maxlength="1600">${esc(draft().items[v])}</textarea>${b('apply:'+v,t('Сохранить','Save'),'primary')}`)
- if(a==='apply'){const val=$('#change').value.trim();if(!val)return;draft().items[v]=val;save();dialog.close()}
+ if(a==='apply'){
+ const field=$('#change'),val=entryText(field.value)
+ if(!val){
+ field.setCustomValidity(t('Введи событие или закрой окно, чтобы сохранить прежнюю запись.','Enter an event or close to keep the original.'))
+ field.reportValidity();field.oninput=()=>field.setCustomValidity('')
+ return
+ }
+ if(!confirmed&&val!==draft().items[v]&&needsContext(val))return clarify(val,action)
+ draft().items[v]=val;save();dialog.close()
+ }
  if(a==='add'||a==='review'){
  const d=draft()
- if(d.text.trim()){if(d.items.length>=18)return toast(t('В одном чеке до 18 событий','Up to 18 events per receipt'))
- d.items.push(d.text.trim());d.text='';question='';save();tone();home()}
- else if(a==='add'||!d.items.length){$('#note').focus();return toast(T('input'))}
+ const value=entryText(d.text)
+ if(value){if(d.items.length>=18)return toast(t('В одном чеке до 18 событий','Up to 18 events per receipt'))
+ if(!confirmed&&needsContext(value))return clarify(value,action)
+ d.items.push(value);d.origins?.push(null);d.text='';question='';save();tone();home(true)}
+ else if(a==='add'||!d.items.length){$('#note').focus();return toast(t('Добавь хотя бы одно событие или эмодзи.','Add an event or emoji first.'))}
  if(a==='add')return
  }
  if(a==='review'||a==='week'){
  if(inform(action))return
- return task(()=>calculate(v),t('Кассир считает…','Adding it up…'),!v)
+ return task(()=>calculate(v),t('Проверяем связь с Mac…','Connecting to your Mac…'),!v,action)
  }
- if(a==='manual'){dialog.close();review=makeManual();initial=structuredClone(review.items);page='review'}
+ if(a==='manual'){dialog.close();beginReview(makeManual())}
  if(a==='print'){
- if(review.items.some(x=>!x.title.trim()||[x.joy,x.energy].some(n=>!Number.isInteger(n)||Math.abs(n)>50))||!review.mood.trim())return toast(t('Проверь текст и баллы от −50 до +50','Check text and scores from −50 to +50'))
- total(review);tone(180,14);page='printing';receipt(review,true);scrollTo(0,0);return
+ if(review.items.some(x=>!entryText(x.title)||[x.joy,x.energy].some(n=>!Number.isInteger(n)||Math.abs(n)>50))||!entryText(review.mood))return toast(t('Проверь текст и баллы от −50 до +50','Check text and scores from −50 to +50'))
+ total(review);page='printing';receipt(review,true);scrollTo(0,0);return
  }
  if(a==='tear'&&page==='printing'){
  const old=db.days[key]
  if(db.person)review.items.forEach((x,i)=>{if(x.joy!==initial[i].joy||x.energy!==initial[i].energy)db.prefs.push({event:review.source[i],joy:x.joy,energy:x.energy})})
  db.prefs=db.prefs.slice(-30)
  db.days[key]=review;delete db.draft[key];save()
- busy=true;tone(240,3)
- $('.slip').classList.add('tear');await new Promise(r=>setTimeout(r,400))
- if(old){receipt(old);$('.slip').classList.add('crumple');tone(110,6);await new Promise(r=>setTimeout(r,850))}
- busy=false;view=review;page='receipt';toast(t('Чек сохранён','Receipt saved'))
+ busy=true
+ try{
+ paperSound('rip')
+ $('.slip').classList.add('tear')
+ await wait(380)
+ if(old){
+ receipt(old)
+ $('.slip').parentElement.querySelectorAll('button').forEach(button=>button.remove())
+ scrollTo(0,0)
+ const slip=$('.slip')
+ slip.insertAdjacentHTML('beforebegin',`<div class="discard"><div>${t('Старый чек','Previous receipt')} · ${fmt(old.key)}</div><pre class="ball">(#%*)</pre><pre class="bin">╔═══════╗
+ ╲┊┊┊┊┊╱
+  ╰───╯ </pre></div>`)
+ slip.classList.add('crumple')
+ paperSound('crush')
+ await wait(1130)
+ }
+ }finally{busy=false}
+ view=review;page='receipt';toast(t('Чек сохранён','Receipt saved'))
  }
  render();scrollTo(0,0)
 }
